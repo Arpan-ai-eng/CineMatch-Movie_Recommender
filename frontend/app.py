@@ -15,6 +15,7 @@ import base64
 import random
 from html import escape
 from pathlib import Path
+from urllib.parse import urlencode
 
 # requests talks to FastAPI. The alias st is short for streamlit.
 # The browser displays the page while this Python script runs on the Streamlit server.
@@ -174,6 +175,16 @@ header[data-testid="stHeader"], #MainMenu, footer {display:none}
 }
 /* Separate wrappers prevent the entrance animation overriding hover scale. */
 .reveal {animation:cardReveal .55s ease-out backwards}
+a.watch-now {display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    color:#ffcf79!important; text-decoration:none!important; font-size:14px;
+    font-weight:650; min-height:44px; border-radius:11px; padding:0 12px;
+    border:1px solid #ffbf4c54; background:#ffbb4212; transition:background .2s,color .2s}
+.reveal a.watch-now {width:100%; margin-top:12px; box-sizing:border-box}
+.watch-row {display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px;
+    margin-top:16px; color:#d2d8e4; font-size:13px; max-width:615px}
+.watch-row span {flex:1 1 240px}
+a.watch-now:hover,a.watch-now:focus-visible {background:#ffc354; color:#171107!important}
+a.watch-now:focus-visible {outline:2px solid white; outline-offset:3px}
 a.movie-card {display:block; border-radius:15px; overflow:hidden;
     background:rgba(15,23,42,.75); border:1px solid #ffffff20; backdrop-filter:blur(12px);
     text-decoration:none!important; color:#f8f9ff!important; box-shadow:0 8px 22px #0003;
@@ -235,6 +246,49 @@ def show_wall(urls):
     html(f'<div aria-hidden="true" class="wall"><div class="wall-grid">{images}</div></div>')
 
 
+# These verified pages save a click for the opening recommendations and
+# distinguish films with identical names. Other movies use a title search.
+WATCH_PAGES = {
+    "Interstellar": "interstellar",
+    "Guardians of the Galaxy": "guardians-of-the-galaxy",
+    "Silent Running": "silent-running",
+    "Space Cowboys": "space-cowboys",
+    "The Martian": "the-martian",
+    "Apollo 13": "apollo-13",
+    "Avatar": "avatar",
+    "Batman": "batman",
+    "Batman (TMDB 2661)": "batman-1966",
+    "The Host": "the-host",
+    "The Host (TMDB 1255)": "the-host-2006",
+    "Out of the Blue": "out-of-the-blue",
+}
+
+
+def watch_link(title):
+    """Build the same Watch Now button for a selection or a recommendation."""
+    # We only link to providers. A visitor can check availability without
+    # sending any title to an external website until they click the link.
+    site = "JustWatch India"
+    if title == "Night of the Living Dead":
+        site = "Plex"
+        url = "https://watch.plex.tv/movie/night-of-the-living-dead-1968"
+    elif title in WATCH_PAGES:
+        url = "https://www.justwatch.com/in/movie/" + WATCH_PAGES[title]
+    else:
+        # A TMDB number is an internal ID. Use the year for this remake.
+        query = "Out of the Blue 2006" if title == "Out of the Blue (TMDB 10844)" else title
+        # urlencode keeps '&', '+' and '#' inside the title instead of
+        # letting the browser treat them as part of the URL structure.
+        url = "https://www.justwatch.com/in/search?" + urlencode({"q": query})
+
+    # escape protects the HTML markup. The new tab keeps CineMatch open.
+    label = escape(f"Watch Now – {title} · Check availability on {site}")
+    return f"""<a class="watch-now" href="{escape(url)}" target="_blank"
+rel="noopener noreferrer" aria-label="{label}" title="{label}">
+<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+<path fill="currentColor" d="M3 1.8v12.4L14 8z"/></svg>Watch Now</a>"""
+
+
 # This replaces print(movie.iloc[i[0]].title) in your notebook.
 # Here movie is ONE dictionary from FastAPI, unlike the notebook's full DataFrame.
 # rank starts at 0 and controls the animation delay. It is not a similarity score.
@@ -258,7 +312,7 @@ def show_card(movie, rank):
 <div class="caption"><span>{title}</span>
 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
  stroke-width="2" stroke-linecap="round"><path d="M6 18 18 6M6 6h12v12"/></svg>
-</div></a></div>""")
+</div></a>{watch_link(movie["title"])}</div>""")
 
 
 # This callback runs when Surprise me is pressed. It excludes the current
@@ -321,6 +375,10 @@ with st.container(key="hero"):
         with submit:
             clicked = st.button("Recommend Movies", type="primary", width="stretch",
                                 icon=":material/auto_awesome:")
+    # This link follows the dropdown immediately, even before Recommend Movies.
+    html(f"""<div class="watch-row">{watch_link(selected)}
+<span>Check JustWatch India or Plex for free and ad-supported streams.
+Some movies require payment.</span></div>""")
 
 # CHECK — choose Avatar without clicking Recommend Movies. Try uncommenting
 # the next line. The new widget value can differ from the last submitted result.
